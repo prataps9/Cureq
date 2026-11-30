@@ -163,3 +163,8 @@ Visit `http://localhost:3000` to access the application.
 ---
 
 <p align="center">CureQ — Streamlining clinic workflows with AI-driven operations.</p>
+
+
+## Cross-platform app (Flutter)
+
+A native staff console for Android, iOS, web, Windows, macOS and Linux lives in [`app/`](app/README.md). It uses the same backend API and Socket.IO events as the website.
