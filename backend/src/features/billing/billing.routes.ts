@@ -1,16 +1,10 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { withInvoiceNo } from './invoice-number';
 import { authenticateToken } from '../../shared/middleware/auth.middleware';
 
 const router = Router();
 const prisma = new PrismaClient();
-
-function generateInvoiceNo(date: Date, sequence: number): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `INV-${y}${m}${d}-${String(sequence).padStart(3, '0')}`;
-}
 
 /**
  * @route   GET /api/billing/invoice/:id
@@ -112,7 +106,8 @@ router.get('/:branchId', authenticateToken, async (req, res) => {
  */
 router.post('/:branchId', authenticateToken, async (req, res) => {
   const { branchId } = req.params;
-  const { patientName, patientPhone, patientId, doctorName, doctorId, clinicId, items, discount, tax, notes } = req.body;
+  const { patientName, patientPhone, patientId, doctorName, doctorId, clinicId, items, discount, tax, notes, tokenId, templateId } = req.body;
+  const source = ['MANUAL', 'TEMPLATE', 'AI'].includes(req.body.source) ? req.body.source : 'MANUAL';
 
   if (!patientName || !patientPhone || !doctorName || !clinicId || !items || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Patient info, doctor, and at least one line item are required.' });
@@ -124,30 +119,29 @@ router.post('/:branchId', authenticateToken, async (req, res) => {
     const taxAmt = tax || 0;
     const total = Math.max(0, subtotal - discountAmt + taxAmt);
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayCount = await prisma.invoice.count({ where: { branchId, createdAt: { gte: todayStart } } });
-    const invoiceNo = generateInvoiceNo(new Date(), todayCount + 1);
-
-    const invoice = await prisma.invoice.create({
-      data: {
-        invoiceNo,
-        patientName,
-        patientPhone,
-        patientId: patientId || null,
-        doctorName,
-        doctorId: doctorId || '',
-        branchId,
-        clinicId,
-        items,
-        subtotal,
-        discount: discountAmt,
-        tax: taxAmt,
-        total,
-        notes: notes || null,
-      },
-    });
-
+    const invoice = await withInvoiceNo(prisma, (invoiceNo) =>
+      prisma.invoice.create({
+        data: {
+          invoiceNo,
+          patientName,
+          patientPhone,
+          patientId: patientId || null,
+          doctorName,
+          doctorId: doctorId || '',
+          branchId,
+          clinicId,
+          items,
+          subtotal,
+          discount: discountAmt,
+          tax: taxAmt,
+          total,
+          notes: notes || null,
+          tokenId: tokenId || null,
+          templateId: templateId || null,
+          source,
+        },
+      })
+    );
     res.status(201).json(invoice);
   } catch (err) {
     console.error('Create invoice error:', err);

@@ -23,6 +23,8 @@ import aiRouter from './features/ai/ai.routes';
 import billingRouter from './features/billing/billing.routes';
 import chatbotRouter from './features/chatbot/chatbot.routes';
 import prescriptionRouter from './features/prescription/prescription.routes';
+import billingSmartRouter from './features/billing/billing-smart.routes';
+import reminderRouter from './features/reminder/reminder.routes';
 
 // Socket setup
 import { setupQueueSockets } from './features/queue/queue.socket';
@@ -76,7 +78,10 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/features', featuresRouter);
 app.use('/api/ai', aiRouter);
+// Smart billing (templates, AI draft, bill-from-token) must be registered before the generic /:branchId routes.
+app.use('/api/billing', billingSmartRouter);
 app.use('/api/billing', billingRouter);
+app.use('/api/reminders', reminderRouter);
 app.use('/api/chatbot', chatbotRouter);
 app.use('/api/prescriptions', prescriptionRouter);
 

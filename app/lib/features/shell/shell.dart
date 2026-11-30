@@ -60,6 +60,13 @@ const _all = [
     adminOnly: true,
   ),
   _Dest(
+    '/reminders',
+    'Reminders',
+    Icons.notifications_outlined,
+    Icons.notifications,
+    adminOnly: true,
+  ),
+  _Dest(
     '/clinic',
     'Clinic',
     Icons.local_hospital_outlined,

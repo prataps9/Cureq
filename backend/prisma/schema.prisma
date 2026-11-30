@@ -58,139 +58,139 @@ enum NotificationChannel {
 }
 
 model User {
-  id           String        @id @default(uuid())
-  email        String?       @unique
-  phone        String?       @unique
-  password     String?       // Nullable for OTP-based patient login
-  name         String
-  role         Role          @default(PATIENT)
-  age          Int?
-  gender       String?
-  bloodGroup   String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id         String   @id @default(uuid())
+  email      String?  @unique
+  phone      String?  @unique
+  password   String? // Nullable for OTP-based patient login
+  name       String
+  role       Role     @default(PATIENT)
+  age        Int?
+  gender     String?
+  bloodGroup String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   // Relations
-  clinicAdmin  Clinic?       @relation("ClinicAdmin")
+  clinicAdmin   Clinic?        @relation("ClinicAdmin")
   doctorProfile DoctorProfile?
-  tokens       Token[]       @relation("PatientTokens")
-  appointments Appointment[] @relation("PatientAppointments")
-  visitLogs    VisitLog[]    @relation("PatientHistory")
+  tokens        Token[]        @relation("PatientTokens")
+  appointments  Appointment[]  @relation("PatientAppointments")
+  visitLogs     VisitLog[]     @relation("PatientHistory")
 }
 
 model Clinic {
-  id          String           @id @default(uuid())
-  name        String
-  speciality  String           // Comma-separated list (e.g. "Dentist, General Physician")
-  plan        SubscriptionPlan @default(FREE)
-  active      Boolean          @default(true)
-  adminId     String           @unique
-  admin       User             @relation("ClinicAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  id            String           @id @default(uuid())
+  name          String
+  speciality    String // Comma-separated list (e.g. "Dentist, General Physician")
+  plan          SubscriptionPlan @default(FREE)
+  active        Boolean          @default(true)
+  adminId       String           @unique
+  admin         User             @relation("ClinicAdmin", fields: [adminId], references: [id], onDelete: Cascade)
   branches      Branch[]
-  holidays      ClinicHoliday[]   @relation("ClinicHolidays")
-  auditLogs     AuditLog[]        @relation("ClinicAuditLogs")
+  holidays      ClinicHoliday[]  @relation("ClinicHolidays")
+  auditLogs     AuditLog[]       @relation("ClinicAuditLogs")
   chatBotConfig ChatBotConfig?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 }
 
 model Branch {
-  id            String           @id @default(uuid())
-  name          String
-  address       String
-  phone         String
-  waitingSeats  Int              @default(10)
-  announcements Json?            // Custom TV ticker messages string[]
-  clinicId      String
-  clinic      Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  schedules   DoctorSchedule[]
-  tokens      Token[]
-  appointments Appointment[]
-  notifications NotificationLog[]
-  waitlistEntries WaitlistEntry[] @relation("BranchWaitlist")
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id              String            @id @default(uuid())
+  name            String
+  address         String
+  phone           String
+  waitingSeats    Int               @default(10)
+  announcements   Json? // Custom TV ticker messages string[]
+  clinicId        String
+  clinic          Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  schedules       DoctorSchedule[]
+  tokens          Token[]
+  appointments    Appointment[]
+  notifications   NotificationLog[]
+  waitlistEntries WaitlistEntry[]   @relation("BranchWaitlist")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 }
 
 model DoctorProfile {
-  id           String           @id @default(uuid())
-  userId       String           @unique
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  speciality   String
-  bio          String?
-  delayBuffer  Int              @default(0)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  speciality  String
+  bio         String?
+  delayBuffer Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
   // Relations
-  schedules    DoctorSchedule[]
-  tokens       Token[]          @relation("DoctorTokens")
-  appointments Appointment[]    @relation("DoctorAppointments")
-  unavailability DoctorUnavailability[] @relation("DoctorUnavailability")
-  waitlistEntries WaitlistEntry[]       @relation("DoctorWaitlist")
+  schedules       DoctorSchedule[]
+  tokens          Token[]                @relation("DoctorTokens")
+  appointments    Appointment[]          @relation("DoctorAppointments")
+  unavailability  DoctorUnavailability[] @relation("DoctorUnavailability")
+  waitlistEntries WaitlistEntry[]        @relation("DoctorWaitlist")
 }
 
 model DoctorSchedule {
-  id           String        @id @default(uuid())
-  doctorId     String
-  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  branchId     String
-  branch       Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  
-  dayOfWeek    Int           // 0 = Sunday, 1 = Monday, etc.
-  startTime    String        // "09:00"
-  endTime      String        // "17:00"
-  slotDuration Int           @default(15) // Minutes per patient
-  maxPatients  Int           @default(30)
-  bufferTime   Int           @default(5)  // Minutes between slots
-  active       Boolean       @default(true)
-  
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id       String        @id @default(uuid())
+  doctorId String
+  doctor   DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  dayOfWeek    Int // 0 = Sunday, 1 = Monday, etc.
+  startTime    String // "09:00"
+  endTime      String // "17:00"
+  slotDuration Int     @default(15) // Minutes per patient
+  maxPatients  Int     @default(30)
+  bufferTime   Int     @default(5) // Minutes between slots
+  active       Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([doctorId, branchId, dayOfWeek])
 }
 
 model Token {
-  id             String      @id @default(uuid())
-  tokenNo        String      // e.g. "GP-012" or "DENT-004"
-  queueOrder     Int         // Ordering sequence within the active queue day
-  type           TokenType   @default(GENERAL)
-  visitType      VisitType   @default(NEW)
-  status         TokenStatus @default(WAITING)
+  id              String      @id @default(uuid())
+  tokenNo         String // e.g. "GP-012" or "DENT-004"
+  queueOrder      Int // Ordering sequence within the active queue day
+  type            TokenType   @default(GENERAL)
+  visitType       VisitType   @default(NEW)
+  status          TokenStatus @default(WAITING)
   chiefComplaint  String?
   triageUrgency   String?
   triageReasoning String?
   triageSymptoms  String?
-  notes           String?     // Quick consultation notes
-  estimatedWait  Int         // ETA in minutes
-  checkInTime    DateTime    @default(now())
-  startTime      DateTime?
-  endTime        DateTime?
-  
+  notes           String? // Quick consultation notes
+  estimatedWait   Int // ETA in minutes
+  checkInTime     DateTime    @default(now())
+  startTime       DateTime?
+  endTime         DateTime?
+
   // Patient details (can be linked to User or just stored flat for fast registration)
-  patientId      String?
-  patient        User?       @relation("PatientTokens", fields: [patientId], references: [id], onDelete: SetNull)
-  patientName    String      // Cached copy or fallback for quick walk-ins
-  patientPhone   String      // Cached copy or fallback for quick walk-ins
+  patientId    String?
+  patient      User?   @relation("PatientTokens", fields: [patientId], references: [id], onDelete: SetNull)
+  patientName  String // Cached copy or fallback for quick walk-ins
+  patientPhone String // Cached copy or fallback for quick walk-ins
 
-  doctorId       String
-  doctor         DoctorProfile @relation("DoctorTokens", fields: [doctorId], references: [id], onDelete: Cascade)
-  branchId       String
-  branch         Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  
-  appointmentId  String?     @unique
-  appointment    Appointment? @relation("TokenAppointment", fields: [appointmentId], references: [id], onDelete: SetNull)
-  
-  seatStatus     SeatStatus  @default(SEATED)
-  consultationFee Float?   // Fee charged for this consultation
-  nudgeCount     Int         @default(0)  // Number of "2 slots away" nudges sent
-  lastNudgedAt   DateTime?               // Timestamp of last nudge sent
+  doctorId String
+  doctor   DoctorProfile @relation("DoctorTokens", fields: [doctorId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
-  prescriptions  Prescription[]          @relation("TokenPrescriptions")
+  appointmentId String?      @unique
+  appointment   Appointment? @relation("TokenAppointment", fields: [appointmentId], references: [id], onDelete: SetNull)
 
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  seatStatus      SeatStatus @default(SEATED)
+  consultationFee Float? // Fee charged for this consultation
+  nudgeCount      Int        @default(0) // Number of "2 slots away" nudges sent
+  lastNudgedAt    DateTime? // Timestamp of last nudge sent
+
+  prescriptions Prescription[] @relation("TokenPrescriptions")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([branchId, doctorId])
   @@index([branchId, doctorId, status])
@@ -198,44 +198,44 @@ model Token {
 }
 
 model Appointment {
-  id           String            @id @default(uuid())
-  date         String            // YYYY-MM-DD
-  timeSlot     String            // "10:30"
-  type         VisitType         @default(NEW)
-  status       AppointmentStatus @default(BOOKED)
-  
-  patientId    String
-  patient      User              @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
-  doctorId     String
-  doctor       DoctorProfile     @relation("DoctorAppointments", fields: [doctorId], references: [id], onDelete: Cascade)
-  branchId     String
-  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  
-  token        Token?            @relation("TokenAppointment")
-  
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  id       String            @id @default(uuid())
+  date     String // YYYY-MM-DD
+  timeSlot String // "10:30"
+  type     VisitType         @default(NEW)
+  status   AppointmentStatus @default(BOOKED)
+
+  patientId String
+  patient   User          @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId  String
+  doctor    DoctorProfile @relation("DoctorAppointments", fields: [doctorId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  token Token? @relation("TokenAppointment")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([doctorId, branchId, date, timeSlot])
 }
 
 model VisitLog {
-  id             String    @id @default(uuid())
-  date           DateTime  @default(now())
+  id             String   @id @default(uuid())
+  date           DateTime @default(now())
   tokenNo        String
   doctorName     String
   specialty      String
   chiefComplaint String?
-  notes          String?   // Prescription / Consultation notes
-  prescription   String?   // JSON stringified AI prescription data
-  followUpDate   String?   // YYYY-MM-DD or custom text
-  rating         Int?      // 1-5 stars patient feedback
+  notes          String? // Prescription / Consultation notes
+  prescription   String? // JSON stringified AI prescription data
+  followUpDate   String? // YYYY-MM-DD or custom text
+  rating         Int? // 1-5 stars patient feedback
   ratingComment  String?
 
-  patientId      String
-  patient        User      @relation("PatientHistory", fields: [patientId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   User   @relation("PatientHistory", fields: [patientId], references: [id], onDelete: Cascade)
 
-  createdAt      DateTime  @default(now())
+  createdAt DateTime @default(now())
 }
 
 enum InvoiceStatus {
@@ -254,13 +254,16 @@ model Invoice {
   doctorId      String
   branchId      String
   clinicId      String
-  items         Json          // [{description, qty, unitPrice, total}]
+  items         Json // [{description, qty, unitPrice, total}]
   subtotal      Float
   discount      Float         @default(0)
   tax           Float         @default(0)
   total         Float
   status        InvoiceStatus @default(PENDING)
-  paymentMethod String?       // CASH, CARD, UPI, INSURANCE
+  paymentMethod String? // CASH, CARD, UPI, INSURANCE
+  tokenId       String? // Token this bill was generated for (prevents duplicates)
+  source        String        @default("MANUAL") // MANUAL | TEMPLATE | AI
+  templateId    String?
   paidAt        DateTime?
   notes         String?
   createdAt     DateTime      @default(now())
@@ -274,15 +277,19 @@ model NotificationLog {
   phone     String
   message   String
   channel   NotificationChannel
-  status    String              // "SENT", "FAILED"
+  status    String // "SENT", "FAILED"
+  kind      String? // APPT_REMINDER | FOLLOWUP_REMINDER | PAYMENT_REMINDER | INVOICE | ...
+  refId     String? // id of the appointment / visit / invoice the message is about
   createdAt DateTime            @default(now())
+
+  @@index([kind, refId])
 }
 
 model ClinicHoliday {
   id        String   @id @default(uuid())
   clinicId  String
   clinic    Clinic   @relation("ClinicHolidays", fields: [clinicId], references: [id], onDelete: Cascade)
-  date      String   // YYYY-MM-DD
+  date      String // YYYY-MM-DD
   reason    String?
   createdAt DateTime @default(now())
 
@@ -294,7 +301,7 @@ model DoctorUnavailability {
   doctorId  String
   doctor    DoctorProfile @relation("DoctorUnavailability", fields: [doctorId], references: [id], onDelete: Cascade)
   branchId  String
-  date      String        // YYYY-MM-DD
+  date      String // YYYY-MM-DD
   reason    String?
   createdAt DateTime      @default(now())
 
@@ -372,7 +379,7 @@ model WaitlistEntry {
   doctor         DoctorProfile @relation("DoctorWaitlist", fields: [doctorId], references: [id], onDelete: Cascade)
   branchId       String
   branch         Branch        @relation("BranchWaitlist", fields: [branchId], references: [id], onDelete: Cascade)
-  targetDate     String        // YYYY-MM-DD
+  targetDate     String // YYYY-MM-DD
   chiefComplaint String?
   status         String        @default("PENDING")
   createdAt      DateTime      @default(now())
@@ -400,33 +407,33 @@ enum PharmacyOrderStatus {
 }
 
 model Prescription {
-  id              String             @id @default(uuid())
-  tokenId         String
-  token           Token              @relation("TokenPrescriptions", fields: [tokenId], references: [id], onDelete: Cascade)
-  visitLogId      String?            // Linked after consultation completes
-  patientId       String?
-  patientName     String
-  patientPhone    String
-  patientAge      Int?
-  patientGender   String?
-  doctorId        String
-  doctorName      String
-  branchId        String
-  clinicName      String?
-  medications     Json               // [{name, dosage, frequency, duration, route, instructions}]
-  interactions    Json               @default("[]")
-  generalAdvice   String?
-  reviewRequired  Boolean            @default(false)
-  qrCode          String?            // Base64 QR code image or data URL
-  qrData          String?            // The URL encoded in the QR code
-  status          PrescriptionStatus @default(DRAFT)
-  whatsappSentAt  DateTime?
+  id             String             @id @default(uuid())
+  tokenId        String
+  token          Token              @relation("TokenPrescriptions", fields: [tokenId], references: [id], onDelete: Cascade)
+  visitLogId     String? // Linked after consultation completes
+  patientId      String?
+  patientName    String
+  patientPhone   String
+  patientAge     Int?
+  patientGender  String?
+  doctorId       String
+  doctorName     String
+  branchId       String
+  clinicName     String?
+  medications    Json // [{name, dosage, frequency, duration, route, instructions}]
+  interactions   Json               @default("[]")
+  generalAdvice  String?
+  reviewRequired Boolean            @default(false)
+  qrCode         String? // Base64 QR code image or data URL
+  qrData         String? // The URL encoded in the QR code
+  status         PrescriptionStatus @default(DRAFT)
+  whatsappSentAt DateTime?
 
-  pharmacyOrders  PharmacyOrder[]    @relation("PrescriptionPharmacy")
-  labOrders       LabOrder[]         @relation("PrescriptionLab")
+  pharmacyOrders PharmacyOrder[] @relation("PrescriptionPharmacy")
+  labOrders      LabOrder[]      @relation("PrescriptionLab")
 
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([tokenId])
   @@index([patientId])
@@ -434,19 +441,19 @@ model Prescription {
 }
 
 model PharmacyOrder {
-  id             String               @id @default(uuid())
+  id             String              @id @default(uuid())
   prescriptionId String
-  prescription   Prescription         @relation("PrescriptionPharmacy", fields: [prescriptionId], references: [id], onDelete: Cascade)
+  prescription   Prescription        @relation("PrescriptionPharmacy", fields: [prescriptionId], references: [id], onDelete: Cascade)
   branchId       String
   patientName    String
   patientPhone   String
   tokenNo        String?
-  items          Json                 // [{name, dosage, frequency, duration, qty}]
+  items          Json // [{name, dosage, frequency, duration, qty}]
   specialNotes   String?
-  status         PharmacyOrderStatus  @default(PENDING)
+  status         PharmacyOrderStatus @default(PENDING)
   dispensedAt    DateTime?
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
   @@index([branchId, status])
   @@index([createdAt])
@@ -460,9 +467,9 @@ model LabOrder {
   patientName    String
   patientPhone   String
   tokenNo        String?
-  tests          Json           // [{testName, instructions, urgency}]
+  tests          Json // [{testName, instructions, urgency}]
   specialNotes   String?
-  priority       String         @default("NORMAL")  // NORMAL | URGENT
+  priority       String         @default("NORMAL") // NORMAL | URGENT
   status         LabOrderStatus @default(PENDING)
   reportReadyAt  DateTime?
   createdAt      DateTime       @default(now())
@@ -470,4 +477,34 @@ model LabOrder {
 
   @@index([branchId, status])
   @@index([createdAt])
+}
+
+/// Reusable bill layout / price list. Clinic-wide (doctorId null) or per doctor.
+model BillTemplate {
+  id              String   @id @default(uuid())
+  clinicId        String
+  doctorId        String? // DoctorProfile.id; when set this is that doctor's template
+  name            String
+  isDefault       Boolean  @default(false)
+  items           Json // [{description, qty, unitPrice, preset}] preset=true -> added to every bill
+  taxPercent      Float    @default(0)
+  discountPercent Float    @default(0)
+  gstin           String?
+  headerText      String? // under the clinic name (address, reg. no, timings)
+  footerText      String? // "Get well soon", terms, bank details
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([clinicId])
+}
+
+/// Per-clinic automatic reminder switches.
+model ReminderSetting {
+  id                   String   @id @default(uuid())
+  clinicId             String   @unique
+  appointmentReminders Boolean  @default(true)
+  followUpReminders    Boolean  @default(true)
+  paymentReminders     Boolean  @default(false)
+  autoSend             Boolean  @default(false) // true: server sends via WhatsApp Cloud API; false: staff tap-to-send
+  updatedAt            DateTime @updatedAt
 }

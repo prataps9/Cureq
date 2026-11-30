@@ -168,3 +168,24 @@ Visit `http://localhost:3000` to access the application.
 ## Cross-platform app (Flutter)
 
 A native staff console for Android, iOS, web, Windows, macOS and Linux lives in [`app/`](app/README.md). It uses the same backend API and Socket.IO events as the website.
+
+
+## Billing, AI bill drafting and WhatsApp reminders
+
+**Database:** this release adds `BillTemplate` and `ReminderSetting` tables and a few optional columns on `Invoice` / `NotificationLog`. Apply them with `cd backend && npx prisma db push` (or create a migration).
+
+**Bill templates** (Clinic → Bill templates in the app): a per-doctor or clinic-wide price list with an automatic consultation fee, GST %, GSTIN, header and footer. From the Served tab, *Quick bill* creates the invoice in one tap from the doctor's default template. Invoices can be printed or shared as a PDF and sent to the patient on WhatsApp.
+
+**AI bill drafting:** type "consultation, ECG x2, 10% discount, GST 5%" and the server turns it into invoice lines using the doctor's price list. It never invents prices (unknown items are flagged), and the result is only a draft for staff to review. Set `OPENAI_API_KEY` to use an LLM; without it a built-in rule-based parser does the same job offline.
+
+**WhatsApp reminders** (appointments, follow-ups, unpaid bills): staff see a "Ready to send" list and tap *Send* (opens WhatsApp with the message filled in). For fully automatic sending, configure the Meta WhatsApp Cloud API:
+
+| Variable | Purpose |
+|---|---|
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Enable server-side sending (and the hourly auto-sweep for clinics that turn on *Send automatically*) |
+| `DEFAULT_COUNTRY_CODE` | Prefix for 10-digit numbers (default `91`) |
+| `OPENAI_API_KEY` | Optional LLM for bill drafting (and the existing AI features) |
+| `REMINDERS_ENABLED=false` | Disable the hourly scheduler |
+| `RATE_LIMIT_MAX` | Requests per IP per 15 min (default 100; raise for clinics sharing one IP) |
+
+Note: Meta delivers free-form text only inside a 24-hour customer-service window. For reminders to patients who have not messaged you recently, create approved message templates in Meta and adapt the payload in `backend/src/shared/services/whatsapp.service.ts`.

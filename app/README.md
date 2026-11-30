@@ -13,6 +13,8 @@ It talks to the existing Node/Express backend in `../backend` (REST + Socket.IO)
 | **Appointments** – by day, check-in, cancel, pre-registered waitlist → queue | admin, doctor | `/appointments/*`, `/features/.../waitlist` |
 | **Patients** – search + visit history | admin, doctor | `/patients*` |
 | **Billing** – list, create invoice, mark paid (cash/card/UPI/insurance), cancel | admin | `/billing/*` |
+| **Bill templates, AI draft, PDF, WhatsApp** – per-doctor price lists, one-tap bill from a served patient, "describe the visit" bill drafting, PDF print/share, send on WhatsApp | admin (quick bill: doctors too) | `/billing/templates/*`, `/billing/:branch/ai-draft`, `/billing/:branch/from-token/:token`, `/billing/invoice/:id/send-whatsapp` |
+| **Reminders** – appointment, follow-up and unpaid-bill WhatsApp reminders (tap-to-send or automatic) | admin | `/reminders/*` |
 | **Pharmacy & Lab** – order pipeline with live refresh | admin | `/prescriptions/orders/*` |
 | **Clinic** – plan, branches, doctors (add/remove with schedule), waiting seats, TV ticker, broadcast to waiting patients | admin | `/clinics/*`, `/notifications/*` |
 

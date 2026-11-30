@@ -11,6 +11,7 @@ import 'features/dashboard/dashboard_page.dart';
 import 'features/orders/orders_page.dart';
 import 'features/patients/patients_page.dart';
 import 'features/queue/queue_page.dart';
+import 'features/reminders/reminders_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/shell/shell.dart';
 
@@ -51,6 +52,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             '/billing',
             '/orders',
             '/clinic',
+            '/reminders',
           ].contains(loc)) {
         return home();
       }
@@ -77,6 +79,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/billing', builder: (_, _) => const BillingPage()),
           GoRoute(path: '/orders', builder: (_, _) => const OrdersPage()),
           GoRoute(path: '/clinic', builder: (_, _) => const ClinicPage()),
+          GoRoute(path: '/reminders', builder: (_, _) => const RemindersPage()),
           GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
         ],
       ),

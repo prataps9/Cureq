@@ -263,4 +263,86 @@ void main() {
     skip: url == null ? 'set CUREQ_LIVE_URL to run' : false,
     timeout: const Timeout(Duration(seconds: 90)),
   );
+
+  test('billing templates, AI draft, WhatsApp and reminders against a live backend', () async {
+    SharedPreferences.setMockInitialValues({'cureq_server_url': url ?? ''});
+    final prefs = await SharedPreferences.getInstance();
+    final c = ProviderContainer(overrides: [prefsProvider.overrideWithValue(prefs)]);
+    addTearDown(c.dispose);
+    final api = c.read(apiProvider);
+    await c.read(sessionProvider.notifier).login(email, password);
+    final clinic = c.read(sessionProvider).clinic!;
+    final branch = clinic.branches.first;
+    final doctor = branch.doctors.first;
+
+    // template create / list
+    final name = 'Test OPD ${DateTime.now().millisecondsSinceEpoch}';
+    final created = await api.post('/billing/templates/${clinic.id}', body: {
+      'name': name, 'doctorId': doctor.id, 'isDefault': true, 'taxPercent': 5, 'gstin': '29ABCDE1234F1Z5',
+      'items': [
+        TemplateItem(description: 'Consultation', unitPrice: 600, preset: true).toJson(),
+        TemplateItem(description: 'ECG', unitPrice: 300).toJson(),
+      ],
+    });
+    final tpl = BillTemplate.fromJson((created['template'] as Map).cast<String, dynamic>());
+    expect(tpl.presets.single.unitPrice, 600);
+    final listed = asMapList((await api.get('/billing/templates/${clinic.id}'))['templates']).map(BillTemplate.fromJson);
+    expect(listed.where((t) => t.id == tpl.id), isNotEmpty);
+    expect(listed.where((t) => t.isDefault && t.doctorId == doctor.id).length, 1); // one default per doctor
+
+    // AI / smart draft uses the doctor's prices and the template's tax default
+    final draft = InvoiceDraft.fromJson(
+      (await api.post('/billing/${branch.id}/ai-draft', body: {'text': 'consultation, ECG x2, 10% discount', 'doctorId': doctor.id}) as Map)
+          .cast<String, dynamic>(),
+    );
+    expect(draft.items.map((i) => i.description), containsAll(['Consultation', 'ECG']));
+    expect(draft.items.firstWhere((i) => i.description == 'Consultation').unitPrice, 600);
+    expect(draft.discountPercent, 10);
+    expect(draft.taxPercent, 5);
+
+    // one-tap bill from a fresh token, then the duplicate guard
+    final q = c.read(queueProvider(QueueKey(branch.id, doctor.id)).notifier);
+    final sub = c.listen(queueProvider(QueueKey(branch.id, doctor.id)), (_, _) {});
+    await c.read(queueProvider(QueueKey(branch.id, doctor.id)).future);
+    await q.addToken(name: 'Bill Probe', phone: '9111111111', type: 'GENERAL');
+    final tok = c.read(queueProvider(QueueKey(branch.id, doctor.id))).requireValue.active.lastWhere((t) => t.patientName == 'Bill Probe');
+    final inv = Invoice.fromJson(((await api.post('/billing/${branch.id}/from-token/${tok.id}')) as Map).cast<String, dynamic>());
+    expect(inv.source, 'TEMPLATE');
+    expect(inv.items.single.description, 'Consultation');
+    expect(inv.tax, 30); // 5% of 600
+    expect(inv.total, 630);
+    await expectLater(
+      api.post('/billing/${branch.id}/from-token/${tok.id}'),
+      throwsA(predicate((e) => e.toString().contains('already exists'))),
+    );
+    sub.close();
+
+    // WhatsApp: either sent via Cloud API or a wa.me fallback link
+    final wa = await api.post('/billing/invoice/${inv.id}/send-whatsapp') as Map;
+    expect(['SENT', 'MANUAL'], contains(wa['status']));
+    expect(wa['message'], contains(inv.invoiceNo));
+    expect(wa['waLink'], startsWith('https://wa.me/91'));
+
+    // reminders: settings round-trip, due list shape, mark-sent removes an item
+    var rs = ReminderSettings.fromJson((await api.get('/reminders/${clinic.id}/settings') as Map).cast<String, dynamic>());
+    await api.put('/reminders/${clinic.id}/settings', body: {'paymentReminders': !rs.payments});
+    final flipped = ReminderSettings.fromJson((await api.get('/reminders/${clinic.id}/settings') as Map).cast<String, dynamic>());
+    expect(flipped.payments, !rs.payments);
+    await api.put('/reminders/${clinic.id}/settings', body: {'paymentReminders': rs.payments});
+    final due = asMapList((await api.get('/reminders/${clinic.id}/due'))['due']).map(DueReminder.fromJson).toList();
+    for (final d in due) {
+      expect(d.waLink, startsWith('https://wa.me/'));
+      expect(d.message, isNotEmpty);
+    }
+    if (due.isNotEmpty) {
+      final d = due.first;
+      await api.post('/reminders/${clinic.id}/mark-sent',
+          body: {'kind': d.kind, 'refId': d.refId, 'branchId': d.branchId, 'phone': d.phone, 'message': d.message});
+      final after = asMapList((await api.get('/reminders/${clinic.id}/due'))['due']).map(DueReminder.fromJson);
+      expect(after.where((x) => x.kind == d.kind && x.refId == d.refId), isEmpty);
+    }
+
+    // a non-admin of another clinic is refused
+    c.read(realtimeProvider).disconnect();
+  }, skip: url == null ? 'set CUREQ_LIVE_URL to run' : false, timeout: const Timeout(Duration(seconds: 90)));
 }

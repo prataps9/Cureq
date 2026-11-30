@@ -1,12 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:printing/printing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/context_bar.dart';
 import '../shell/shell.dart';
+import 'billing_providers.dart';
+import 'invoice_pdf.dart';
+import 'new_invoice_form.dart';
 
 class _InvKey {
   const _InvKey(this.branchId, this.status);
@@ -145,7 +150,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
           child: FloatingActionButton.extended(
             onPressed: () => showAdaptiveForm<void>(
               context,
-              (_) => _NewInvoiceForm(onCreated: refresh),
+              (_) => NewInvoiceForm(onCreated: refresh),
             ),
             icon: const Icon(Icons.add),
             label: const Text('New invoice'),
@@ -205,6 +210,22 @@ class _InvoiceTile extends ConsumerWidget {
           if (inv.tax > 0) _row('Tax', money(inv.tax, decimals: true)),
           if (inv.paymentMethod != null) _row('Paid via', inv.paymentMethod!),
           const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _printPdf(context, ref),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text('PDF / Print'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _sendWhatsApp(context, ref),
+                icon: const Icon(Icons.chat_outlined, size: 18),
+                label: const Text('WhatsApp'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           if (inv.status == 'PENDING')
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -250,6 +271,49 @@ class _InvoiceTile extends ConsumerWidget {
     );
   }
 
+  Future<void> _printPdf(BuildContext context, WidgetRef ref) async {
+    await runAction(context, () async {
+      final clinic = ref.read(sessionProvider).clinic;
+      final templates = await ref.read(templatesProvider.future);
+      final bytes = await buildInvoicePdf(
+        invoice: inv,
+        clinicName: clinic?.name ?? 'Clinic',
+        branch: ref.read(currentBranchProvider),
+        template: templates.where((t) => t.id == inv.templateId).firstOrNull,
+      );
+      await Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        name: inv.invoiceNo,
+      );
+    });
+  }
+
+  /// Server sends via the WhatsApp Cloud API when configured; otherwise we open a wa.me chat.
+  Future<void> _sendWhatsApp(BuildContext context, WidgetRef ref) async {
+    await runAction(context, () async {
+      final r = await ref
+          .read(apiProvider)
+          .post('/billing/invoice/${inv.id}/send-whatsapp');
+      if (r['status'] == 'SENT') {
+        if (context.mounted) {
+          toast(context, 'Bill sent on WhatsApp to ${inv.patientName}');
+        }
+      } else if (r['waLink'] != null) {
+        if (!await openWhatsApp(r['waLink'] as String) && context.mounted) {
+          toast(
+            context,
+            'Could not open WhatsApp on this device.',
+            error: true,
+          );
+        }
+      } else {
+        throw ApiException(
+          (r['error'] ?? 'Could not send the bill.').toString(),
+        );
+      }
+    });
+  }
+
   Widget _row(String l, String v) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Row(
@@ -282,231 +346,4 @@ class _InvoiceTile extends ConsumerWidget {
           ),
         ),
       );
-}
-
-class _NewInvoiceForm extends ConsumerStatefulWidget {
-  const _NewInvoiceForm({required this.onCreated});
-  final VoidCallback onCreated;
-  @override
-  ConsumerState<_NewInvoiceForm> createState() => _NewInvoiceFormState();
-}
-
-class _LineCtrl {
-  final desc = TextEditingController();
-  final qty = TextEditingController(text: '1');
-  final price = TextEditingController();
-  void dispose() {
-    desc.dispose();
-    qty.dispose();
-    price.dispose();
-  }
-}
-
-class _NewInvoiceFormState extends ConsumerState<_NewInvoiceForm> {
-  final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  final _discount = TextEditingController();
-  final _tax = TextEditingController();
-  final _lines = [_LineCtrl()..desc.text = 'Consultation fee'];
-  String? _doctorId;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    for (final c in [_name, _phone, _discount, _tax]) {
-      c.dispose();
-    }
-    for (final l in _lines) {
-      l.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    final session = ref.read(sessionProvider);
-    final branch = ref.read(currentBranchProvider)!;
-    final doctor = branch.doctors.firstWhere((d) => d.id == _doctorId);
-    setState(() => _busy = true);
-    final items = [
-      for (final l in _lines)
-        InvoiceLine(
-          description: l.desc.text.trim(),
-          qty: int.tryParse(l.qty.text) ?? 1,
-          unitPrice: double.tryParse(l.price.text) ?? 0,
-        ).toJson(),
-    ];
-    final ok = await runAction(context, () async {
-      await ref
-          .read(apiProvider)
-          .post(
-            '/billing/${branch.id}',
-            body: {
-              'patientName': _name.text.trim(),
-              'patientPhone': _phone.text.trim(),
-              'doctorName': doctor.name,
-              'doctorId': doctor.id,
-              'clinicId': session.clinic!.id,
-              'items': items,
-              'discount': double.tryParse(_discount.text) ?? 0,
-              'tax': double.tryParse(_tax.text) ?? 0,
-            },
-          );
-    }, success: 'Invoice created');
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) {
-      widget.onCreated();
-      Navigator.pop(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final branch = ref.watch(currentBranchProvider);
-    final doctors = branch?.doctors ?? const <Doctor>[];
-    _doctorId ??=
-        ref.read(workContextProvider).doctorId ??
-        (doctors.isEmpty ? null : doctors.first.id);
-    String? req(String? v) =>
-        (v == null || v.trim().isEmpty) ? 'Required' : null;
-
-    return Form(
-      key: _form,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('New invoice', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'Patient name'),
-            validator: req,
-            textCapitalization: TextCapitalization.words,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _phone,
-            decoration: const InputDecoration(labelText: 'Phone'),
-            validator: req,
-            keyboardType: TextInputType.phone,
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _doctorId,
-            decoration: const InputDecoration(labelText: 'Doctor'),
-            items: [
-              for (final d in doctors)
-                DropdownMenuItem(value: d.id, child: Text('Dr. ${d.name}')),
-            ],
-            onChanged: (v) => setState(() => _doctorId = v),
-            validator: (v) => v == null ? 'Select a doctor' : null,
-          ),
-          const SizedBox(height: 16),
-          Text('Line items', style: Theme.of(context).textTheme.titleSmall),
-          for (var i = 0; i < _lines.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: TextFormField(
-                      controller: _lines[i].desc,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        isDense: true,
-                      ),
-                      validator: req,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 56,
-                    child: TextFormField(
-                      controller: _lines[i].qty,
-                      decoration: const InputDecoration(
-                        labelText: 'Qty',
-                        isDense: true,
-                      ),
-                      keyboardType: TextInputType.number,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: TextFormField(
-                      controller: _lines[i].price,
-                      decoration: const InputDecoration(
-                        labelText: 'Price',
-                        isDense: true,
-                      ),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      validator: (v) => (double.tryParse(v ?? '') ?? -1) < 0
-                          ? 'Invalid'
-                          : null,
-                    ),
-                  ),
-                  if (_lines.length > 1)
-                    IconButton(
-                      onPressed: () =>
-                          setState(() => _lines.removeAt(i).dispose()),
-                      icon: const Icon(Icons.close),
-                    ),
-                ],
-              ),
-            ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _lines.add(_LineCtrl())),
-              icon: const Icon(Icons.add),
-              label: const Text('Add item'),
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _discount,
-                  decoration: const InputDecoration(
-                    labelText: 'Discount',
-                    isDense: true,
-                  ),
-                  keyboardType: TextInputType.number,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _tax,
-                  decoration: const InputDecoration(
-                    labelText: 'Tax',
-                    isDense: true,
-                  ),
-                  keyboardType: TextInputType.number,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: _busy
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Create invoice'),
-          ),
-        ],
-      ),
-    );
-  }
 }

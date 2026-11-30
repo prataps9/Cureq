@@ -338,7 +338,11 @@ class Invoice {
     required this.status,
     this.paymentMethod,
     this.createdAt,
+    this.templateId,
+    this.source = 'MANUAL',
   });
+  final String? templateId;
+  final String source; // MANUAL | TEMPLATE | AI
   final String id;
   final String invoiceNo;
   final String patientName;
@@ -375,6 +379,8 @@ class Invoice {
     status: _s(j['status'], 'PENDING'),
     paymentMethod: _d<String>(j['paymentMethod']),
     createdAt: DateTime.tryParse(_s(j['createdAt']))?.toLocal(),
+    templateId: _d<String>(j['templateId']),
+    source: _s(j['source'], 'MANUAL'),
   );
 }
 
@@ -565,3 +571,160 @@ class TodayAppointments {
 }
 
 List<Map<String, dynamic>> asMapList(dynamic v) => _list(v);
+
+class TemplateItem {
+  TemplateItem({
+    required this.description,
+    this.qty = 1,
+    required this.unitPrice,
+    this.preset = false,
+  });
+  String description;
+  int qty;
+  double unitPrice;
+
+  /// Added automatically to every bill made from this template (e.g. consultation fee).
+  bool preset;
+
+  factory TemplateItem.fromJson(Map<String, dynamic> j) => TemplateItem(
+    description: _s(j['description']),
+    qty: _i(j['qty'], 1),
+    unitPrice: _f(j['unitPrice']),
+    preset: j['preset'] == true,
+  );
+  Map<String, dynamic> toJson() => {
+    'description': description,
+    'qty': qty,
+    'unitPrice': unitPrice,
+    'preset': preset,
+  };
+}
+
+/// Bill layout + price list, clinic-wide or for one doctor.
+class BillTemplate {
+  BillTemplate({
+    required this.id,
+    required this.name,
+    required this.items,
+    this.doctorId,
+    this.isDefault = false,
+    this.taxPercent = 0,
+    this.discountPercent = 0,
+    this.gstin,
+    this.headerText,
+    this.footerText,
+  });
+  final String id;
+  final String name;
+  final String? doctorId;
+  final bool isDefault;
+  final double taxPercent;
+  final double discountPercent;
+  final String? gstin;
+  final String? headerText;
+  final String? footerText;
+  final List<TemplateItem> items;
+
+  List<TemplateItem> get presets => items.where((i) => i.preset).toList();
+
+  factory BillTemplate.fromJson(Map<String, dynamic> j) => BillTemplate(
+    id: _s(j['id']),
+    name: _s(j['name']),
+    doctorId: _d<String>(j['doctorId']),
+    isDefault: j['isDefault'] == true,
+    taxPercent: _f(j['taxPercent']),
+    discountPercent: _f(j['discountPercent']),
+    gstin: _d<String>(j['gstin']),
+    headerText: _d<String>(j['headerText']),
+    footerText: _d<String>(j['footerText']),
+    items: _list(j['items']).map(TemplateItem.fromJson).toList(),
+  );
+}
+
+/// Result of POST /billing/:branch/ai-draft — a suggestion, never saved automatically.
+class InvoiceDraft {
+  InvoiceDraft({
+    required this.items,
+    required this.discountPercent,
+    required this.discountAmount,
+    required this.taxPercent,
+    required this.warnings,
+    required this.usedAi,
+    this.templateId,
+  });
+  final List<TemplateItem> items;
+  final double discountPercent;
+  final double discountAmount;
+  final double taxPercent;
+  final List<String> warnings;
+  final bool usedAi;
+  final String? templateId;
+
+  factory InvoiceDraft.fromJson(Map<String, dynamic> j) {
+    final d = (j['draft'] as Map).cast<String, dynamic>();
+    final defaults = (j['defaults'] as Map?)?.cast<String, dynamic>();
+    final dTax = _f(d['taxPercent']);
+    final dDisc = _f(d['discountPercent']);
+    return InvoiceDraft(
+      items: _list(d['items']).map(TemplateItem.fromJson).toList(),
+      // Percentages written in the note win; otherwise use the template's defaults.
+      discountPercent: dDisc > 0 ? dDisc : _f(defaults?['discountPercent']),
+      discountAmount: _f(d['discountAmount']),
+      taxPercent: dTax > 0 ? dTax : _f(defaults?['taxPercent']),
+      warnings: (d['warnings'] as List? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      usedAi: d['usedAI'] == true,
+      templateId: _d<String>(defaults?['templateId']),
+    );
+  }
+}
+
+class ReminderSettings {
+  ReminderSettings({
+    required this.appointments,
+    required this.followUps,
+    required this.payments,
+    required this.autoSend,
+    required this.cloudConfigured,
+  });
+  final bool appointments, followUps, payments, autoSend, cloudConfigured;
+
+  factory ReminderSettings.fromJson(Map<String, dynamic> j) {
+    final s = (j['settings'] as Map).cast<String, dynamic>();
+    return ReminderSettings(
+      appointments: s['appointmentReminders'] == true,
+      followUps: s['followUpReminders'] == true,
+      payments: s['paymentReminders'] == true,
+      autoSend: s['autoSend'] == true,
+      cloudConfigured: j['cloudConfigured'] == true,
+    );
+  }
+}
+
+class DueReminder {
+  DueReminder({
+    required this.kind,
+    required this.refId,
+    required this.branchId,
+    required this.patientName,
+    required this.phone,
+    required this.message,
+    required this.dueLabel,
+    this.waLink,
+  });
+  final String kind; // APPT_REMINDER | FOLLOWUP_REMINDER | PAYMENT_REMINDER
+  final String refId, branchId, patientName, phone, message, dueLabel;
+  final String? waLink;
+
+  factory DueReminder.fromJson(Map<String, dynamic> j) => DueReminder(
+    kind: _s(j['kind']),
+    refId: _s(j['refId']),
+    branchId: _s(j['branchId']),
+    patientName: _s(j['patientName']),
+    phone: _s(j['phone']),
+    message: _s(j['message']),
+    dueLabel: _s(j['dueLabel']),
+    waLink: _d<String>(j['waLink']),
+  );
+}

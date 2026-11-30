@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api.dart';
@@ -9,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/context_bar.dart';
+import '../billing/new_invoice_form.dart';
 import '../shell/shell.dart';
 
 class QueueKey {
@@ -293,6 +295,11 @@ class _QueueBody extends ConsumerWidget {
                         _SimpleList(
                           live.served,
                           empty: 'No patients served yet today.',
+                          menuFor: (t) => _BillMenu(
+                            token: t,
+                            branchId: queueKey.branchId,
+                            doctorId: queueKey.doctorId,
+                          ),
                         ),
                         _SimpleList(live.skipped, empty: 'Nobody skipped.'),
                         _SimpleList(live.noShow, empty: 'No no-shows today.'),
@@ -522,9 +529,10 @@ class _WaitingList extends StatelessWidget {
 }
 
 class _SimpleList extends StatelessWidget {
-  const _SimpleList(this.tokens, {required this.empty});
+  const _SimpleList(this.tokens, {required this.empty, this.menuFor});
   final List<QueueToken> tokens;
   final String empty;
+  final Widget Function(QueueToken)? menuFor;
   @override
   Widget build(BuildContext context) {
     if (tokens.isEmpty) {
@@ -534,7 +542,8 @@ class _SimpleList extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8, bottom: 90),
       itemCount: tokens.length,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (_, i) => _TokenTile(tokens[i]),
+      itemBuilder: (_, i) =>
+          _TokenTile(tokens[i], menu: menuFor?.call(tokens[i])),
     );
   }
 }
@@ -727,6 +736,82 @@ class _WalkInFormState extends State<_WalkInForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Per-patient billing actions on the Served tab.
+class _BillMenu extends ConsumerWidget {
+  const _BillMenu({
+    required this.token,
+    required this.branchId,
+    required this.doctorId,
+  });
+  final QueueToken token;
+  final String branchId;
+  final String doctorId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<String>(
+      tooltip: 'Bill',
+      icon: const Icon(Icons.receipt_long_outlined),
+      onSelected: (v) async {
+        if (v == 'quick') {
+          try {
+            final inv = await ref
+                .read(apiProvider)
+                .post('/billing/$branchId/from-token/${token.id}');
+            if (context.mounted) {
+              final m = ScaffoldMessenger.of(context);
+              m.hideCurrentSnackBar();
+              m.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Bill ${inv['invoiceNo']} created for ${token.patientName}',
+                  ),
+                  behavior: SnackBarBehavior.floating,
+                  action: SnackBarAction(
+                    label: 'VIEW',
+                    onPressed: () => context.go('/billing'),
+                  ),
+                ),
+              );
+            }
+          } catch (e) {
+            if (context.mounted) toast(context, errorText(e), error: true);
+          }
+        } else {
+          await showAdaptiveForm<void>(
+            context,
+            (_) => NewInvoiceForm(
+              onCreated: () {},
+              prefill: InvoicePrefill(
+                name: token.patientName,
+                phone: token.patientPhone,
+                doctorId: doctorId,
+                tokenId: token.id,
+              ),
+            ),
+          );
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: 'quick',
+          child: ListTile(
+            leading: Icon(Icons.flash_on),
+            title: Text('Quick bill (template)'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'custom',
+          child: ListTile(
+            leading: Icon(Icons.auto_awesome),
+            title: Text('Custom / AI bill…'),
+          ),
+        ),
+      ],
     );
   }
 }

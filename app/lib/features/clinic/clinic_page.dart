@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../shell/shell.dart';
+import 'templates_card.dart';
 
 class ClinicPage extends ConsumerWidget {
   const ClinicPage({super.key});
@@ -39,6 +40,8 @@ class ClinicPage extends ConsumerWidget {
           _ProfileCard(clinic),
           const SizedBox(height: 12),
           _DoctorsCard(clinic),
+          const SizedBox(height: 12),
+          TemplatesCard(clinic),
           const SizedBox(height: 12),
           for (final b in clinic.branches) ...[
             _BranchCard(clinic: clinic, branch: b),
